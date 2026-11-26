@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+sqlalchemy>=2.0
+httpx  # для тестов (fastapi.testclient)
+pytest
