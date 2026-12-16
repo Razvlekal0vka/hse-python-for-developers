@@ -1,0 +1,7 @@
+# Одинаковые переводы строк (LF) на macOS, Linux и Windows:
+# иначе Git на Windows может переписать файлы на CRLF.
+* text=auto eol=lf
+
+*.woff2 binary
+*.png   binary
+*.svg   text

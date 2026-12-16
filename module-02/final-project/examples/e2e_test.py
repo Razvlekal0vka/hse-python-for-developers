@@ -10,6 +10,7 @@
 
 import os
 import tempfile
+from pathlib import Path
 import uuid
 
 import httpx
@@ -33,7 +34,8 @@ async def api():
     from app.core import config
     from app.db import session as db_session
 
-    db_file = f"{tempfile.mkdtemp()}/e2e.db"
+    # as_posix(): прямые слеши в пути работают в URL базы и на Windows
+    db_file = (Path(tempfile.mkdtemp()) / "e2e.db").as_posix()
     config.settings.database_url = f"sqlite+aiosqlite:///{db_file}"
     config.settings.auto_migrate = True
     config.settings.seed_demo_data = True
