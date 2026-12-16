@@ -12,10 +12,10 @@ pub/sub-события), Pytest, Docker Compose.
 ## Быстрый старт (Docker Compose)
 
 ```bash
-cd module-02/final-project
 docker compose up --build
 ```
 
+- Витрина (фронтенд): http://localhost:8000/
 - API: http://localhost:8000/api/v1
 - Swagger UI: http://localhost:8000/docs
 - Администратор по умолчанию: `admin` / `admin12345` (меняется переменными `ADMIN_LOGIN`, `ADMIN_PASSWORD`)
@@ -27,7 +27,6 @@ Alembic (`alembic upgrade head`), создаёт администратора и
 ## Локальный запуск без Docker
 
 ```bash
-cd module-02/final-project
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env          # SQLite + Redis в памяти (fake://), ничего ставить не нужно
@@ -55,7 +54,7 @@ flake8                         # проверка PEP8
 ## Структура проекта
 
 ```
-final-project/
+./
 ├── app/
 │   ├── main.py            # приложение FastAPI, обработчик ошибок, автоподготовка БД
 │   ├── seed.py            # миграции + администратор и демо-данные при первом запуске
