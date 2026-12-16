@@ -12,10 +12,10 @@ pub/sub-события), Pytest, Docker Compose.
 ## Быстрый старт (Docker Compose)
 
 ```bash
-cd module-02/final-project
 docker compose up --build
 ```
 
+- Витрина (фронтенд): http://localhost:8000/
 - API: http://localhost:8000/api/v1
 - Swagger UI: http://localhost:8000/docs
 - Администратор по умолчанию: `admin` / `admin12345` (меняется переменными `ADMIN_LOGIN`, `ADMIN_PASSWORD`)
@@ -27,7 +27,6 @@ Alembic (`alembic upgrade head`), создаёт администратора и
 ## Локальный запуск без Docker
 
 ```bash
-cd module-02/final-project
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env          # SQLite + Redis в памяти (fake://), ничего ставить не нужно
@@ -55,7 +54,7 @@ flake8                         # проверка PEP8
 ## Структура проекта
 
 ```
-final-project/
+./
 ├── app/
 │   ├── main.py            # приложение FastAPI, обработчик ошибок, автоподготовка БД
 │   ├── seed.py            # миграции + администратор и демо-данные при первом запуске
@@ -173,9 +172,14 @@ final-project/
 |---|---|---|
 | Витрина `#/` | акции, рекомендации, каталог с фильтрами, сортировкой и пагинацией | `/home`, `/categories`, `/products`, `/users/me/recommendations` |
 | Позиция `#/item/:id` | описание, цена со скидкой, количество, отзывы | `/products/{id}`, `/products/{id}/reviews`, `/reviews/{id}` |
-| Заявка `#/request` | корзина, итоги и скидка, оформление | `/cart`, `/cart/items`, `/orders` |
+| Заявка `#/request` | корзина, итоги и скидка, оформление; без входа — корзина гостя в `localStorage` | `/cart`, `/cart/items`, `/orders` |
 | Кабинет `#/cabinet/…` | пропуск и профиль, смена пароля, заявки с отменой, избранное, история, рекомендации | `/users/me`, `/auth/change-password`, `/orders`, `/wishlist`, `/users/me/history` |
 | Склад `#/admin/…` (только admin) | CRUD позиций и разделов, выдача заявок по статусам, акции, роли | `/products`, `/categories`, `/orders/{id}/status`, `/promotions`, `/users` |
+
+**Корзина в localStorage** (доп. функция из задания): гость собирает заявку без регистрации.
+Она хранится в браузере и переживает перезагрузку страницы, а цены и остатки при открытии
+подтягиваются из API. После входа или регистрации позиции автоматически переносятся
+в корзину пользователя на сервере (`POST /cart/items`), а снятые с выдачи пропускаются.
 
 Access- и refresh-токены хранятся в `localStorage`. Когда access-токен истекает, клиент сам
 обновляет его через `/auth/refresh` и повторяет запрос. Всё, что приходит из API, экранируется

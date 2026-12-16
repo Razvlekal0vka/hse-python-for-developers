@@ -121,15 +121,90 @@ function card(p) {
     </article>`;
 }
 
+// ---------- Гостевая заявка (localStorage) ----------
+// Без входа заявка копится в браузере: { [id позиции]: количество }.
+// Корзина переживает перезагрузку страницы, а после входа или регистрации
+// переносится в корзину пользователя на сервере (см. mergeGuestCart).
+
+const GUEST_KEY = "ft-supply-guest-cart";
+
+export const guestCart = {
+  read() {
+    try {
+      const data = JSON.parse(localStorage.getItem(GUEST_KEY)) || {};
+      return typeof data === "object" && !Array.isArray(data) ? data : {};
+    } catch {
+      return {};
+    }
+  },
+  write(items) {
+    try {
+      if (Object.keys(items).length) localStorage.setItem(GUEST_KEY, JSON.stringify(items));
+      else localStorage.removeItem(GUEST_KEY);
+    } catch {
+      /* приватный режим — без сохранения */
+    }
+  },
+  add(id, qty, stock) {
+    const items = this.read();
+    const next = (items[id] || 0) + qty;
+    if (next > stock) throw new Error(`На складе только ${stock} шт.`);
+    items[id] = next;
+    this.write(items);
+  },
+  set(id, qty) {
+    const items = this.read();
+    if (qty > 0) items[id] = qty;
+    else delete items[id];
+    this.write(items);
+  },
+  count() {
+    return Object.values(this.read()).reduce((sum, q) => sum + Number(q || 0), 0);
+  },
+  clear() {
+    this.write({});
+  },
+};
+
+// Перенос гостевой заявки на сервер после входа. Позиции, которых уже нет
+// или не хватает на складе, пропускаются — об этом сообщаем пользователю.
+async function mergeGuestCart() {
+  const items = Object.entries(guestCart.read());
+  if (!items.length) return;
+  let moved = 0;
+  for (const [id, quantity] of items) {
+    try {
+      await api.post("/cart/items", { product_id: Number(id), quantity: Number(quantity) });
+      moved += 1;
+    } catch {
+      /* позиция снята с выдачи или закончилась */
+    }
+  }
+  guestCart.clear();
+  if (moved) toast(`Заявка из браузера перенесена: ${moved} поз.`);
+  if (moved < items.length) toast(`Не перенесено позиций: ${items.length - moved} (нет на складе)`, true);
+}
+
 // Делегирование кликов «в заявку» и «в избранное» на любой странице
 document.addEventListener("click", async (e) => {
   const add = e.target.closest("[data-add]");
   const wish = e.target.closest("[data-wish]");
   if (add) {
     e.preventDefault();
-    if (!requireAuth()) return;
     const qty = Number(add.dataset.qty || 1);
-    await act(() => api.post("/cart/items", { product_id: Number(add.dataset.add), quantity: qty }), "Добавлено в заявку");
+    const id = Number(add.dataset.add);
+    if (api.isLoggedIn()) {
+      await act(() => api.post("/cart/items", { product_id: id, quantity: qty }), "Добавлено в заявку");
+    } else {
+      // Гость: проверяем остаток и кладём позицию в localStorage
+      const product = await act(() => api.get(`/products/${id}`, null, { auth: false }));
+      try {
+        guestCart.add(id, qty, product.stock);
+        toast("Добавлено в заявку");
+      } catch (err) {
+        return toast(err.message, true);
+      }
+    }
     refreshCounter();
   }
   if (wish) {
@@ -150,7 +225,7 @@ document.addEventListener("click", async (e) => {
 
 function requireAuth() {
   if (api.isLoggedIn()) return true;
-  toast("Войдите, чтобы собрать заявку", true);
+  toast("Войдите, чтобы сохранять позиции в избранное", true);
   location.hash = `#/login?next=${encodeURIComponent(location.hash)}`;
   return false;
 }
@@ -165,13 +240,14 @@ async function loadSession() {
       state.me = await api.get("/users/me");
       const wl = await api.get("/wishlist", { size: 100 });
       state.wish = new Set(wl.items.map((i) => i.product.id));
+      await mergeGuestCart();
     } catch {
       api.forget();
       state.me = null;
     }
   }
   renderHeader();
-  refreshCounter();
+  await refreshCounter();
 }
 
 function renderHeader() {
@@ -187,7 +263,7 @@ function renderHeader() {
 }
 
 export async function refreshCounter() {
-  state.cartCount = 0;
+  state.cartCount = guestCart.count();
   if (state.me) {
     try {
       state.cartCount = (await api.get("/cart", { size: 1 })).total_quantity;
@@ -413,7 +489,7 @@ async function viewItem(id) {
 // ---------- Заявка (корзина + оформление) ----------
 
 async function viewRequest() {
-  if (!state.me) return needLogin("Заявка");
+  if (!state.me) return viewGuestRequest();
   const cart = await api.get("/cart", { size: 100 });
   const items = cart.items.items;
 
@@ -483,6 +559,76 @@ async function viewRequest() {
     toast(`Заявка FT-${String(order.id).padStart(4, "0")} отправлена`);
     refreshCounter();
     location.hash = "#/cabinet/orders";
+  });
+}
+
+// Заявка гостя: позиции из localStorage, цены и остатки берём из API
+async function viewGuestRequest() {
+  const saved = Object.entries(guestCart.read());
+  const loaded = await Promise.all(
+    saved.map(([id, quantity]) =>
+      api
+        .get(`/products/${id}`, null, { auth: false })
+        .then((product) => ({ product, quantity: Math.min(Number(quantity), product.stock) }))
+        .catch(() => null),
+    ),
+  );
+  // Снятые с выдачи или закончившиеся позиции убираем из сохранённой заявки
+  const rows = loaded.filter((r) => r && r.quantity > 0);
+  guestCart.write(Object.fromEntries(rows.map((r) => [r.product.id, r.quantity])));
+  refreshCounter();
+
+  const qty = rows.reduce((s, r) => s + r.quantity, 0);
+  const full = rows.reduce((s, r) => s + r.product.price * r.quantity, 0);
+  const total = rows.reduce((s, r) => s + r.product.final_price * r.quantity, 0);
+
+  app.innerHTML = `
+    <div class="crumbs"><span>FT-REQ · заявка на выдачу · гость</span><span class="accent">${qty} шт.</span></div>
+    <section class="hero" style="padding-bottom:28px"><h1 style="font-size:clamp(48px,6vw,88px)">Заявка</h1>
+      <p>Заявка сохраняется в этом браузере. Войдите, чтобы отправить её, — позиции перенесутся в ваш кабинет.</p></section>
+    ${
+      rows.length
+        ? `<div class="layout-2">
+          <div class="rows">${rows
+            .map(
+              ({ product: p, quantity }) => `<div class="row">
+                <div class="thumb">${art(p, { tape: false })}</div>
+                <div><a href="#/item/${p.id}"><h4>${esc(p.name)}</h4></a>
+                  <span class="mono dim">${code(p.id)} · ${rub(p.final_price)} / шт.</span></div>
+                <div class="qty"><button data-gq="${p.id}" data-v="${quantity - 1}">−</button><span>${quantity}</span>
+                  <button data-gq="${p.id}" data-v="${quantity + 1}" ${quantity >= p.stock ? "disabled" : ""}>+</button></div>
+                <span class="price row-total">${rub(p.final_price * quantity)}</span>
+                <button class="icon-btn row-del" data-gq="${p.id}" data-v="0" title="Убрать">✕</button>
+              </div>`,
+            )
+            .join("")}
+            <div style="padding-top:14px"><button class="btn ghost small" id="guest-clear">Очистить заявку</button></div>
+          </div>
+          <div class="panel stack">
+            <h3>Итого</h3>
+            <div class="sum"><span>Позиций</span><span>${qty}</span></div>
+            <div class="sum"><span>Без скидок</span><span>${rub(full)}</span></div>
+            <div class="sum"><span>Скидка</span><span class="accent">−${rub(full - total)}</span></div>
+            <div class="sum total"><span>Итого</span><span>${rub(total)}</span></div>
+            <p class="mono muted" style="margin:0">Сохранено в браузере (localStorage)</p>
+            <a class="btn primary" href="#/login?next=%23%2Frequest">Войти и оформить</a>
+            <a class="btn" href="#/register">Регистрация</a>
+          </div>
+        </div>`
+        : `<div class="empty"><div class="title">Заявка пуста</div><p>Выберите позиции на витрине — вход для этого не нужен.</p><a class="btn" href="#/">На витрину</a></div>`
+    }
+    ${STEPS}`;
+
+  app.querySelectorAll("[data-gq]").forEach((b) =>
+    b.addEventListener("click", () => {
+      guestCart.set(b.dataset.gq, Number(b.dataset.v));
+      viewGuestRequest();
+    }),
+  );
+  document.getElementById("guest-clear")?.addEventListener("click", () => {
+    guestCart.clear();
+    toast("Заявка очищена");
+    viewGuestRequest();
   });
 }
 
@@ -652,7 +798,7 @@ function viewRegister() {
     await act(() => api.login(d.login, d.password));
     await loadSession();
     toast("Пропуск оформлен. Добро пожаловать!");
-    location.hash = "#/";
+    location.hash = state.cartCount ? "#/request" : "#/";
   });
 }
 
