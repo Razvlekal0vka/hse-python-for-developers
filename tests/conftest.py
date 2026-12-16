@@ -2,8 +2,10 @@
 
 import os
 import tempfile
+from pathlib import Path
 
-_TMP = tempfile.mkdtemp()
+# as_posix(): на Windows путь C:\... с обратными слешами ломает URL базы
+_TMP = Path(tempfile.mkdtemp()).as_posix()
 os.environ.update(
     DATABASE_URL=f"sqlite+aiosqlite:///{_TMP}/test.db",
     REDIS_URL="fake://",

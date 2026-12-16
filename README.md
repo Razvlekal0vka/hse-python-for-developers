@@ -11,6 +11,11 @@ pub/sub-события), Pytest, Docker Compose.
 
 ## Быстрый старт (Docker Compose)
 
+Работает одинаково на **macOS, Windows и Linux**. Нужен Docker:
+- **macOS / Windows** — [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+  (на Windows с включённым WSL 2, Docker Desktop предложит это при установке);
+- **Linux** — Docker Engine и плагин Compose (`docker compose version` должен работать).
+
 ```bash
 docker compose up --build
 ```
@@ -26,12 +31,29 @@ Alembic (`alembic upgrade head`), создаёт администратора и
 
 ## Локальный запуск без Docker
 
+Нужен Python 3.12. База — SQLite-файл, Redis — в памяти (`fake://`), больше ничего ставить не нужно.
+
+**macOS / Linux:**
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # SQLite + Redis в памяти (fake://), ничего ставить не нужно
+cp .env.example .env
 uvicorn app.main:app --reload
 ```
+
+**Windows (PowerShell):**
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+uvicorn app.main:app --reload
+```
+Если PowerShell запрещает запуск скрипта активации, один раз выполните
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+Если порт 8000 занят, запустите на другом: `uvicorn app.main:app --port 8001`
+(для Docker — поменяйте левую часть `"8000:8000"` в `docker-compose.yml`).
 
 ## Тесты
 
@@ -49,6 +71,7 @@ flake8                         # проверка PEP8
   заказ → отзыв → смена статусов заказа → рекомендации → refresh → смена пароля.
   Можно запустить и против работающего контейнера:
   `E2E_BASE_URL=http://localhost:8000 pytest examples/e2e_test.py`
+  (Windows PowerShell: `$env:E2E_BASE_URL="http://localhost:8000"; pytest examples/e2e_test.py`)
 - **Покрытие кода тестами — 99%** (`pytest --cov`).
 
 ## Структура проекта
