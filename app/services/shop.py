@@ -223,11 +223,11 @@ async def create_order(
         raise BadRequest("Корзина пуста")
 
     ids = [item.product_id for item in cart]
-    # Блокируем строки товаров на время оформления (PostgreSQL: SELECT ... FOR UPDATE)
-    products = {
-        p.id: p
-        for p in await session.scalars(select(Product).where(Product.id.in_(ids)).with_for_update())
-    }
+    # Блокируем строки товаров на время оформления (PostgreSQL: SELECT ... FOR UPDATE OF products).
+    # of=Product обязателен: категория подгружается через LEFT JOIN, а PostgreSQL
+    # не разрешает FOR UPDATE для «необязательной» стороны внешнего соединения.
+    stmt = select(Product).where(Product.id.in_(ids)).with_for_update(of=Product)
+    products = {p.id: p for p in await session.scalars(stmt)}
     discounts = await pricing.get_discounts(session, ids)
 
     order = Order(user_id=user.id, **data.model_dump())
