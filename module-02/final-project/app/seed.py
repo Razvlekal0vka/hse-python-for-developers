@@ -1,0 +1,106 @@
+"""Автоматическое развёртывание БД: миграции и начальные данные.
+
+Запускается при старте приложения (см. app/main.py) и вручную:
+    python -m app.seed
+"""
+
+import asyncio
+import logging
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.security import hash_password
+from app.db.base import utcnow
+from app.models import Category, Product, Promotion, User, UserRole
+
+logger = logging.getLogger("seed")
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+
+DEMO_CATALOG = {
+    "Электроника": [
+        ("Смартфон Nova 12", '6.5" OLED, 256 ГБ', "49990", 15),
+        ("Наушники Sonic Air", "Беспроводные, шумоподавление", "8990", 40),
+        ("Ноутбук Vector 14", '14", 16 ГБ ОЗУ, SSD 512 ГБ', "89990", 7),
+    ],
+    "Книги": [
+        ("Чистый код", "Классика о качестве кода", "1290", 25),
+        ("Python. К вершинам мастерства", "Продвинутый Python", "2490", 12),
+    ],
+    "Дом и сад": [
+        ("Кофеварка Aroma", "Капельная, 1.2 л", "4590", 20),
+        ("Набор садовых инструментов", "5 предметов", "2990", 0),
+    ],
+}
+
+
+def run_migrations() -> None:
+    """alembic upgrade head (создаёт все таблицы при первом запуске)."""
+    config = Config(str(PROJECT_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(PROJECT_DIR / "alembic"))
+    config.set_main_option("sqlalchemy.url", settings.database_url)
+    command.upgrade(config, "head")
+
+
+async def seed(session: AsyncSession) -> None:
+    """Создаёт администратора и (по настройке) демо-каталог, если БД пуста."""
+    admin = await session.scalar(select(User).where(User.login == settings.admin_login))
+    if admin is None:
+        session.add(
+            User(
+                first_name="Admin",
+                last_name="Shop",
+                login=settings.admin_login,
+                email=settings.admin_email,
+                password_hash=hash_password(settings.admin_password),
+                role=UserRole.ADMIN,
+            )
+        )
+        logger.info("Создан администратор %s", settings.admin_login)
+
+    has_categories = await session.scalar(select(func.count(Category.id)))
+    if settings.seed_demo_data and not has_categories:
+        products = []
+        for category_name, items in DEMO_CATALOG.items():
+            category = Category(name=category_name)
+            session.add(category)
+            for name, description, price, stock in items:
+                product = Product(
+                    name=name,
+                    description=description,
+                    price=Decimal(price),
+                    stock=stock,
+                    category=category,
+                )
+                products.append(product)
+                session.add(product)
+        session.add(
+            Promotion(
+                title="Неделя электроники",
+                description="Скидка 10% на смартфоны и наушники",
+                discount_percent=10,
+                starts_at=utcnow() - timedelta(days=1),
+                ends_at=utcnow() + timedelta(days=30),
+                products=products[:2],
+            )
+        )
+        logger.info("Добавлены демо-данные каталога")
+    await session.commit()
+
+
+async def _main() -> None:
+    from app.db.session import SessionLocal
+
+    await asyncio.to_thread(run_migrations)
+    async with SessionLocal() as session:
+        await seed(session)
+
+
+if __name__ == "__main__":
+    asyncio.run(_main())
