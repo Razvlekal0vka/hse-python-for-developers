@@ -3,9 +3,11 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import auth, catalog, shop, users
 from app.core.config import settings
@@ -16,6 +18,7 @@ from app.services.errors import ServiceError
 logging.basicConfig(level=logging.INFO)
 
 API_PREFIX = "/api/v1"
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
 @asynccontextmanager
@@ -54,3 +57,8 @@ async def health():
 
 for module in (auth, users, catalog, shop):
     app.include_router(module.router, prefix=API_PREFIX)
+
+# Фронтенд-витрина (статические файлы) отдаётся тем же сервером с корня сайта.
+# Монтируется последним, чтобы не перекрывать /api/v1, /docs и /health.
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FolloTeam — отдел снабжения</title>
+  <meta name="description" content="Витрина FolloTeam: что изготавливает команда и что можно получить на выставках и мероприятиях.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="wrap">
+      <a class="logo" href="#/">
+        <span class="mark"><b>&gt;&gt;</b>FT<i>_</i></span>
+        <span class="name">FOLLOTEAM</span>
+      </a>
+      <nav class="nav" id="nav">
+        <a href="#/" data-route="home">Витрина</a>
+        <a href="#/request" data-route="request">Заявка</a>
+        <a href="#/cabinet" data-route="cabinet">Кабинет</a>
+        <a href="#/admin" data-route="admin" class="hidden" id="nav-admin">Склад</a>
+      </nav>
+      <div class="header-side">
+        <span class="counter" id="counter">SUP · <b>0</b> в заявке</span>
+        <a class="btn small" id="auth-btn" href="#/login">Войти</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="app" class="wrap"><div class="loader">ЗАГРУЗКА</div></main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span class="logo"><span class="mark"><b>&gt;&gt;</b>FT<i>_</i></span><span class="name">FOLLOTEAM</span></span>
+      <span class="motto">Системы, которые работают, пока вы спите.</span>
+      <span class="mono dim">© 2026 FolloTeam · учебный проект</span>
+    </div>
+  </footer>
+
+  <div class="toasts" id="toasts"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
